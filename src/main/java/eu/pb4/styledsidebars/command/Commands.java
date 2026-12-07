@@ -1,10 +1,10 @@
 package eu.pb4.styledsidebars.command;
 
 
-import com.mojang.brigadier.arguments.StringArgumentType;
 import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.mojang.brigadier.suggestion.SuggestionProvider;
 import eu.pb4.playerdata.api.PlayerDataApi;
 import eu.pb4.styledsidebars.FabricPermissionBridge;
 import eu.pb4.styledsidebars.GenericModInfo;
@@ -15,6 +15,8 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.arguments.EntityArgument;
+import net.minecraft.commands.arguments.StringArgument;
+import net.minecraft.commands.suggestions.SuggestionProviders;
 import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
@@ -67,7 +69,7 @@ public class Commands {
     }
 
     private static int reloadConfig(CommandContext<CommandSourceStack> context) {
-        if (ConfigManager.loadConfig(context.getSource().registryAccess())) {
+        if (ConfigManager.loadConfig(context.getSource().holderLookups())) {
             context.getSource().sendSuccess(() -> Component.literal("Reloaded config!"), false);
             for (var entry : ModInit.SIDEBARS.entrySet()) {
                 var type = PlayerDataApi.getGlobalDataFor(entry.getKey().player, ModInit.STORAGE);
@@ -154,18 +156,18 @@ public class Commands {
     }
 
     public static RequiredArgumentBuilder<CommandSourceStack, String> switchArgument(String name) {
-        return net.minecraft.commands.Commands.argument(name, StringArgumentType.word())
-                .suggests((ctx, builder) -> {
+        return net.minecraft.commands.Commands.argument(name, StringArgument.word())
+                .suggests(SuggestionProviders.serverOnly((_, ctx, builder) -> {
                     String remaining = builder.getRemaining().toLowerCase(Locale.ROOT);
 
                     for (SidebarHandler style : ConfigManager.getStyles()) {
-                        if (style.id.contains(remaining) && style.hasPermission(ctx.getSource().getPlayerOrException())) {
+                        if (style.id.contains(remaining) && (!(ctx.getSource().entity() instanceof ServerPlayer player) || style.hasPermission(player))) {
                             builder.suggest(style.id);
                         }
                     }
 
                     return builder.buildFuture();
-                });
+                }));
     }
 
 
